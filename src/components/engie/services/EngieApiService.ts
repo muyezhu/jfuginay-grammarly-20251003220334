@@ -48,8 +48,20 @@ export class EngieApiService {
       }
       
       const data = await response.json();
-      console.log('Engie: Received suggestions:', data.suggestions?.length || 0);
-      return data.suggestions || [];
+      const suggestions = data.suggestions || [];
+
+      // Simulate backend providing offset and length
+      const suggestionsWithPosition = suggestions.map((suggestion: any) => {
+        const offset = text.indexOf(suggestion.original);
+        return {
+          ...suggestion,
+          offset: offset,
+          length: suggestion.original.length,
+        };
+      });
+
+      console.log('Engie: Received suggestions:', suggestionsWithPosition.length || 0);
+      return suggestionsWithPosition;
     } catch (error) {
       console.error('Engie: Error fetching suggestions:', error);
       return [];
