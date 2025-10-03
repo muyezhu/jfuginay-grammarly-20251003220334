@@ -43,33 +43,13 @@ import { useMediaQuery } from '@/hooks/use-media-query';
 import DashboardLayout from '@/components/layout/DashboardLayout';
 import Sidebar from '@/components/layout/Sidebar';
 import DashboardHeader from '@/components/layout/DashboardHeader';
-
-// Type definitions
-interface Suggestion {
-  id: string;
-  original: string;
-  suggestion: string;
-  explanation: string;
-  type: 'Spelling' | 'Grammar' | 'Style' | 'Punctuation' | 'Clarity';
-  severity: 'High' | 'Medium' | 'Low';
-}
-
-interface Document {
-  id: string;
-  title: string;
-  content: string;
-  createdAt: string;
-  updatedAt: string;
-}
+import type { Suggestion } from '@/components/engie/types';
+import { applySuggestionLogic } from '@/lib/applySuggestionLogic';
+import type { DashboardDocument } from '@/lib/applySuggestionLogic';
 
 interface User {
   id: string;
   email: string;
-}
-
-// Helper function to escape strings for use in a regular expression
-function escapeRegExp(string: string) {
-  return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); // $& means the whole matched string
 }
 
 const FONT_OPTIONS = [
@@ -81,43 +61,12 @@ const LINE_HEIGHTS = [1.4, 1.6, 1.8, 2.0];
 const FONT_SIZES = [16, 18, 20, 22, 24];
 const TEXT_WIDTHS = ["40ch", "60ch", "80ch", "100ch"];
 
-export const applySuggestionLogic = (
-  currentText: string, // Renamed from 'text' to avoid conflict with state variable 'text'
-  suggestionToApply: Suggestion,
-  setText: (newText: string) => void,
-  setSuggestions: (updater: (currentSuggestions: Suggestion[]) => Suggestion[]) => void,
-  activeDocument: Document | null,
-  debouncedUpdateDocument: (docId: string, data: { content?: string }) => void // Ensure content is optional if title can also be updated
-) => {
-  console.log("Original text:", currentText);
-  console.log("Suggestion to apply (original):", suggestionToApply.original);
-  console.log("Suggestion to apply (suggestion):", suggestionToApply.suggestion);
-
-  if (suggestionToApply.original === "") { // Check for empty string specifically
-    console.error("Error: suggestionToApply.original is empty. Skipping replacement.");
-    return;
-  }
-
-  const newText = currentText.replace(suggestionToApply.original, suggestionToApply.suggestion);
-  console.log("New text after replacement:", newText);
-
-  setText(newText);
-  setSuggestions(currentSuggestions => currentSuggestions.filter(s => s.id !== suggestionToApply.id));
-  if (activeDocument) {
-    // Ensure that debouncedUpdateDocument is called with a compatible data object.
-    // If debouncedUpdateDocument expects `content` to always be a string, this is fine.
-    // If it can also update `title`, then the call should reflect that,
-    // but here we are only updating content.
-    debouncedUpdateDocument(activeDocument.id, { content: newText });
-  }
-};
-
 const DashboardPage = () => {
   const router = useRouter();
   const { toast } = useToast();
 
-  const [documents, setDocuments] = useState<Document[]>([]);
-  const [activeDocument, setActiveDocument] = useState<Document | null>(null);
+  const [documents, setDocuments] = useState<DashboardDocument[]>([]);
+  const [activeDocument, setActiveDocument] = useState<DashboardDocument | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [text, setText] = useState<string>('');
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
@@ -142,6 +91,7 @@ const DashboardPage = () => {
   const [autoSaveState, setAutoSaveState] = useState<'saved' | 'saving' | 'error'>('saved');
   const [writingGoal, setWritingGoal] = useState(1000);
   const [isSidebarVisible, setIsSidebarVisible] = useState(true);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   // New document state
   const [showNewDocModal, setShowNewDocModal] = useState(false);
@@ -248,7 +198,7 @@ const DashboardPage = () => {
     }
   };
   
-  const handleSelectDocument = (doc: Document) => {
+  const handleSelectDocument = (doc: DashboardDocument) => {
     setActiveDocument(doc);
     setText(doc.content);
     setSuggestions([]);
@@ -257,7 +207,11 @@ const DashboardPage = () => {
   
   // Engie Suggestions Logic
   const debouncedCheckText = useDebouncedCallback(async (currentText: string) => {
-    if (lastAnalyzedTextRef.current === currentText || !currentText.trim()) return;
+    if (lastAnalyzedTextRef.current === currentText || !currentText.trim()) {
+      setIsSuggestionsLoading(false);
+      return;
+    }
+    setIsSuggestionsLoading(true);
     lastAnalyzedTextRef.current = currentText;
     try {
       const response = await fetch('/api/correct-text', {
@@ -270,6 +224,8 @@ const DashboardPage = () => {
       setSuggestions(data.suggestions || []);
     } catch (error) {
       console.error('Failed to get suggestions', error);
+    } finally {
+      setIsSuggestionsLoading(false);
     }
   }, 1500);
 
@@ -288,8 +244,24 @@ const DashboardPage = () => {
   }, [activeDocument, suggestions, documents]);
 
   const applySuggestion = (suggestionToApply: Suggestion) => {
-    applySuggestionLogic(text, suggestionToApply, setText, setSuggestions, activeDocument, debouncedUpdateDocument);
+    const selectionRange = textareaRef.current && textareaRef.current.selectionStart !== textareaRef.current.selectionEnd
+      ? { start: textareaRef.current.selectionStart, end: textareaRef.current.selectionEnd }
+      : null;
 
+    const updatedText = applySuggestionLogic(
+      text,
+      suggestionToApply,
+      setText,
+      setSuggestions,
+      activeDocument,
+      debouncedUpdateDocument,
+      { selection: selectionRange }
+    );
+
+    if (updatedText !== text) {
+      setIsSuggestionsLoading(true);
+      debouncedCheckText(updatedText);
+    }
   };
 
   const dismissSuggestion = (suggestionId: string) => {
@@ -350,7 +322,13 @@ const DashboardPage = () => {
               )}
             </div>
             <Card className="shadow-lg">
-              <Textarea value={text} onChange={handleTextChange} className="main-editor-textarea min-h-[calc(100vh-240px)] text-base sm:text-lg border-0 p-4 sm:p-6 rounded-xl focus-visible:ring-0 bg-background" placeholder="Start writing your masterpiece..." />
+              <Textarea
+                ref={textareaRef}
+                value={text}
+                onChange={handleTextChange}
+                className="main-editor-textarea min-h-[calc(100vh-240px)] text-base sm:text-lg border-0 p-4 sm:p-6 rounded-xl focus-visible:ring-0 bg-background"
+                placeholder="Start writing your masterpiece..."
+              />
             </Card>
           </div>
         )}
