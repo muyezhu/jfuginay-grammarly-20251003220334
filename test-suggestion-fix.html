@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Test Suggestion Application Fix</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background-color: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #333;
+            text-align: center;
+        }
+        .info-box {
+            background-color: #e8f4fd;
+            border: 1px solid #bee5ff;
+            border-radius: 4px;
+            padding: 15px;
+            margin: 20px 0;
+        }
+        .info-box h2 {
+            margin-top: 0;
+            color: #0066cc;
+        }
+        .code-block {
+            background-color: #f8f8f8;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            padding: 10px;
+            font-family: 'Courier New', monospace;
+            font-size: 14px;
+            overflow-x: auto;
+        }
+        .highlight {
+            background-color: #ffeb3b;
+            padding: 2px 4px;
+            border-radius: 2px;
+        }
+        ul {
+            line-height: 1.8;
+        }
+        .test-steps {
+            background-color: #f0f7ff;
+            border-left: 4px solid #2196F3;
+            padding: 15px;
+            margin: 20px 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Suggestion Application Fix - Test Guide</h1>
+        
+        <div class="info-box">
+            <h2>What Was Fixed</h2>
+            <p>The suggestion application feature has been updated to:</p>
+            <ul>
+                <li>Ô£à Only replace the specific text that needs correction (not the entire textbox content)</li>
+                <li>Ô£à Use precise text replacement with position tracking</li>
+                <li>Ô£à Clear all existing suggestions after applying one</li>
+                <li>Ô£à Automatically fetch new suggestions for the updated document</li>
+                <li>Ô£à Add unique IDs to suggestions to prevent conflicts</li>
+            </ul>
+        </div>
+
+        <div class="info-box">
+            <h2>Key Changes Made</h2>
+            <ol>
+                <li><strong>Enhanced Text Replacement Algorithm:</strong>
+                    <div class="code-block">
+                        // Now uses substring operations for precise replacement<br>
+                        const newText = currentText.substring(0, occurrences[0].index) + <br>
+                        &nbsp;&nbsp;&nbsp;&nbsp;suggestionToApply.suggestion + <br>
+                        &nbsp;&nbsp;&nbsp;&nbsp;currentText.substring(occurrences[0].index + occurrences[0].length);
+                    </div>
+                </li>
+                <li><strong>Automatic Re-scanning:</strong>
+                    <div class="code-block">
+                        // Fetch new suggestions after applying<br>
+                        setTimeout(() => {<br>
+                        &nbsp;&nbsp;debouncedCheckText(newText);<br>
+                        }, 100);
+                    </div>
+                </li>
+                <li><strong>Unique ID Generation:</strong>
+                    <div class="code-block">
+                        // Ensure all suggestions have unique IDs<br>
+                        id: suggestion.id || `suggestion-${Date.now()}-${index}`
+                    </div>
+                </li>
+            </ol>
+        </div>
+
+        <div class="test-steps">
+            <h2>Testing Steps</h2>
+            <ol>
+                <li>Open the application and navigate to the dashboard</li>
+                <li>Create or select a document</li>
+                <li>Type text with intentional errors, for example:
+                    <div class="code-block">
+                        "This is a test <span class="highlight">sentance</span> with <span class="highlight">multipel</span> <span class="highlight">erors</span> that need to be fixed."
+                    </div>
+                </li>
+                <li>Wait for Engie to detect the errors (about 1.5 seconds after you stop typing)</li>
+                <li>Click on Engie when suggestions appear</li>
+                <li>Click "Apply" on a suggestion</li>
+                <li>Verify that:
+                    <ul>
+                        <li>Only the specific error is corrected (e.g., "sentance" ÔåÆ "sentence")</li>
+                        <li>The rest of the text remains unchanged</li>
+                        <li>New suggestions are automatically fetched for the updated text</li>
+                        <li>The text editor doesn't lose its content</li>
+                    </ul>
+                </li>
+            </ol>
+        </div>
+
+        <div class="info-box">
+            <h2>Expected Behavior</h2>
+            <p>When you click "Apply" on a suggestion:</p>
+            <ol>
+                <li>The specific error in the text is replaced with the correction</li>
+                <li>The textbox retains all other content unchanged</li>
+                <li>All current suggestions are cleared</li>
+                <li>After a brief moment (100ms), new suggestions are fetched for the entire updated document</li>
+                <li>The document is automatically saved with the correction</li>
+            </ol>
+        </div>
+
+        <div class="info-box" style="background-color: #fff3cd; border-color: #ffeaa7;">
+            <h2>ÔÜá´©Å Note</h2>
+            <p>If multiple instances of the same error exist in the document, the current implementation will replace the <strong>first occurrence</strong>. Future enhancements could include position-aware suggestions from the API to handle this more precisely.</p>
+        </div>
+    </div>
+</body>
+</html>

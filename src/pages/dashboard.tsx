@@ -81,35 +81,71 @@ const LINE_HEIGHTS = [1.4, 1.6, 1.8, 2.0];
 const FONT_SIZES = [16, 18, 20, 22, 24];
 const TEXT_WIDTHS = ["40ch", "60ch", "80ch", "100ch"];
 
+// Helper function to find all occurrences of a substring with their positions
+function findAllOccurrences(text: string, searchString: string): Array<{index: number, length: number}> {
+  const occurrences: Array<{index: number, length: number}> = [];
+  let index = text.indexOf(searchString);
+  
+  while (index !== -1) {
+    occurrences.push({ index, length: searchString.length });
+    index = text.indexOf(searchString, index + 1);
+  }
+  
+  return occurrences;
+}
+
 export const applySuggestionLogic = (
   currentText: string, // Renamed from 'text' to avoid conflict with state variable 'text'
   suggestionToApply: Suggestion,
   setText: (newText: string) => void,
   setSuggestions: (updater: (currentSuggestions: Suggestion[]) => Suggestion[]) => void,
   activeDocument: Document | null,
-  debouncedUpdateDocument: (docId: string, data: { content?: string }) => void // Ensure content is optional if title can also be updated
+  debouncedUpdateDocument: (docId: string, data: { content?: string }) => void, // Ensure content is optional if title can also be updated
+  debouncedCheckText: (text: string) => void // Add this to fetch new suggestions
 ) => {
-  console.log("Original text:", currentText);
-  console.log("Suggestion to apply (original):", suggestionToApply.original);
-  console.log("Suggestion to apply (suggestion):", suggestionToApply.suggestion);
+  console.log("Applying suggestion:", {
+    original: suggestionToApply.original,
+    suggestion: suggestionToApply.suggestion,
+    id: suggestionToApply.id
+  });
 
   if (suggestionToApply.original === "") { // Check for empty string specifically
     console.error("Error: suggestionToApply.original is empty. Skipping replacement.");
     return;
   }
 
-  const newText = currentText.replace(suggestionToApply.original, suggestionToApply.suggestion);
-  console.log("New text after replacement:", newText);
+  // Find all occurrences of the original text
+  const occurrences = findAllOccurrences(currentText, suggestionToApply.original);
+  
+  if (occurrences.length === 0) {
+    console.error("Error: Could not find the original text in the document.");
+    return;
+  }
 
+  // For now, replace the first occurrence. In the future, we could enhance this
+  // to use position information from the suggestion if available
+  const newText = currentText.substring(0, occurrences[0].index) + 
+                   suggestionToApply.suggestion + 
+                   currentText.substring(occurrences[0].index + occurrences[0].length);
+  
+  console.log("Text replacement completed successfully");
+
+  // Update the text
   setText(newText);
-  setSuggestions(currentSuggestions => currentSuggestions.filter(s => s.id !== suggestionToApply.id));
+  
+  // Clear ALL suggestions as mentioned in the documentation
+  setSuggestions([]);
+  
+  // Update the document if active
   if (activeDocument) {
-    // Ensure that debouncedUpdateDocument is called with a compatible data object.
-    // If debouncedUpdateDocument expects `content` to always be a string, this is fine.
-    // If it can also update `title`, then the call should reflect that,
-    // but here we are only updating content.
     debouncedUpdateDocument(activeDocument.id, { content: newText });
   }
+  
+  // Fetch new suggestions for the updated text after a short delay
+  setTimeout(() => {
+    console.log("Fetching new suggestions for updated text");
+    debouncedCheckText(newText);
+  }, 100);
 };
 
 const DashboardPage = () => {
@@ -267,7 +303,12 @@ const DashboardPage = () => {
       });
       if (!response.ok) throw new Error('Failed to fetch suggestions');
       const data = await response.json();
-      setSuggestions(data.suggestions || []);
+      // Add unique IDs to suggestions if they don't have them
+      const suggestionsWithIds = (data.suggestions || []).map((suggestion: Suggestion, index: number) => ({
+        ...suggestion,
+        id: suggestion.id || `suggestion-${Date.now()}-${index}`
+      }));
+      setSuggestions(suggestionsWithIds);
     } catch (error) {
       console.error('Failed to get suggestions', error);
     }
@@ -288,8 +329,7 @@ const DashboardPage = () => {
   }, [activeDocument, suggestions, documents]);
 
   const applySuggestion = (suggestionToApply: Suggestion) => {
-    applySuggestionLogic(text, suggestionToApply, setText, setSuggestions, activeDocument, debouncedUpdateDocument);
-
+    applySuggestionLogic(text, suggestionToApply, setText, setSuggestions, activeDocument, debouncedUpdateDocument, debouncedCheckText);
   };
 
   const dismissSuggestion = (suggestionId: string) => {
